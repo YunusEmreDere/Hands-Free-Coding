@@ -18,7 +18,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
 
   return (
     <div
-      className={`fixed left-0 top-0 h-screen bg-gradient-to-b from-theme-panel to-theme-bg border-r border-purple-primary/20 flex flex-col transition-all duration-300 z-20 ${
+      className={`fixed left-0 top-0 h-screen bg-gradient-to-b from-theme-panel to-theme-bg border-r border-purple-primary/50 flex flex-col transition-all duration-300 z-20 ${
         collapsed ? 'w-16 p-2' : 'w-64 p-4'
       }`}
     >

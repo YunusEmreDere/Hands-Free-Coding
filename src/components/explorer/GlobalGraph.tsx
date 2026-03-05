@@ -1,6 +1,22 @@
 import { useEffect, useRef } from 'react';
 import { FileEntry } from '../../types/explorer';
 
+// Supports both hex (#7c3aed) and RGB-channel ("124 58 237") CSS var formats
+function parseCssColor(raw: string): { solid: string; alpha: (a: number) => string } {
+  const parts = raw.trim().split(/\s+/);
+  if (parts.length === 3) {
+    const [r, g, b] = parts.map(Number);
+    return { solid: `rgb(${r},${g},${b})`, alpha: (a) => `rgba(${r},${g},${b},${a})` };
+  }
+  if (raw.startsWith('#') && raw.length === 7) {
+    const r = parseInt(raw.slice(1, 3), 16);
+    const g = parseInt(raw.slice(3, 5), 16);
+    const b = parseInt(raw.slice(5, 7), 16);
+    return { solid: raw, alpha: (a) => `rgba(${r},${g},${b},${a})` };
+  }
+  return { solid: raw, alpha: (a) => raw + Math.round(a * 255).toString(16).padStart(2, '0') };
+}
+
 interface GlobalGraphProps {
   allFiles: FileEntry[];
   onSelectFile: (f: FileEntry) => void;
@@ -69,8 +85,8 @@ export default function GlobalGraph({ allFiles, onSelectFile }: GlobalGraphProps
 
     // Read theme colors from CSS variables
     const cs = getComputedStyle(document.documentElement);
-    const colorPurple = cs.getPropertyValue('--color-accent-purple').trim() || '#7c3aed';
-    const colorCyan = cs.getPropertyValue('--color-accent-cyan').trim() || '#06b6d4';
+    const purple = parseCssColor(cs.getPropertyValue('--color-accent-purple').trim() || '124 58 237');
+    const cyan = parseCssColor(cs.getPropertyValue('--color-accent-cyan').trim() || '6 182 212');
     const colorSurface = cs.getPropertyValue('--color-surface').trim() || '#15151e';
     const colorSurfaceAlt = cs.getPropertyValue('--color-surface-alt').trim() || '#1e1e3a';
     const colorTextMuted = cs.getPropertyValue('--color-text-muted').trim() || '#9ca3af';
@@ -111,14 +127,14 @@ export default function GlobalGraph({ allFiles, onSelectFile }: GlobalGraphProps
 
         ctx.beginPath(); ctx.moveTo(ax, ay);
         ctx.quadraticCurveTo(mx, my, bx, by);
-        ctx.strokeStyle = colorPurple + '26'; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.strokeStyle = purple.alpha(0.15); ctx.lineWidth = 1.5; ctx.stroke();
 
         // Particle
         const p = (t * 0.2 + ax * 0.005) % 1;
         const px = (1 - p) ** 2 * ax + 2 * (1 - p) * p * mx + p ** 2 * bx;
         const py = (1 - p) ** 2 * ay + 2 * (1 - p) * p * my + p ** 2 * by;
         ctx.beginPath(); ctx.arc(px, py, 2, 0, Math.PI * 2);
-        ctx.fillStyle = colorPurple + '99'; ctx.fill();
+        ctx.fillStyle = purple.alpha(0.6); ctx.fill();
       });
 
       // Draw folder group labels
@@ -141,14 +157,14 @@ export default function GlobalGraph({ allFiles, onSelectFile }: GlobalGraphProps
         // Glow for files with connections
         if (hasImports || isImported) {
           const glow = ctx.createRadialGradient(nx, ny, r, nx, ny, r * 2.5);
-          glow.addColorStop(0, colorPurple + '1f'); glow.addColorStop(1, colorPurple + '00');
+          glow.addColorStop(0, purple.alpha(0.12)); glow.addColorStop(1, purple.alpha(0));
           ctx.beginPath(); ctx.arc(nx, ny, r * 2.5, 0, Math.PI * 2); ctx.fillStyle = glow; ctx.fill();
         }
 
         ctx.beginPath(); ctx.arc(nx, ny, r, 0, Math.PI * 2);
-        ctx.fillStyle = hasImports && isImported ? colorPurple : hasImports ? colorSurfaceAlt : isImported ? colorSurfaceAlt : colorSurface;
+        ctx.fillStyle = hasImports && isImported ? purple.solid : hasImports ? colorSurfaceAlt : isImported ? colorSurfaceAlt : colorSurface;
         ctx.fill();
-        ctx.strokeStyle = hasImports ? colorCyan : isImported ? colorPurple : colorBorderAlt;
+        ctx.strokeStyle = hasImports ? cyan.solid : isImported ? purple.solid : colorBorderAlt;
         ctx.lineWidth = 1.5; ctx.stroke();
 
         ctx.font = '10px monospace'; ctx.fillStyle = colorTextMuted; ctx.textAlign = 'center';

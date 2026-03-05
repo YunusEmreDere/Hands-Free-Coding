@@ -11,27 +11,17 @@ const API_BASE = 'http://127.0.0.1:8000';
 function InlineCodeAction({
   newCode,
   filename,
-  alreadyWritten,        // ← YENİ: Backend zaten yazdıysa true
+  alreadyWritten,
+  oldCode,
 }: {
   newCode: string;
   filename: string;
-  alreadyWritten: boolean; // ← YENİ
+  alreadyWritten: boolean;
+  oldCode: string | null;
 }) {
-  const [oldCode, setOldCode] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState('');
-
-  useEffect(() => {
-    fetch(`${API_BASE}/read-file-content`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: filename }),
-    })
-      .then(r => r.ok ? r.json() : { content: '' })
-      .then(data => setOldCode(data.content ?? ''))
-      .catch(() => setOldCode(''));
-  }, [filename]);
 
   const diffLinesList = useMemo(() => {
     if (oldCode === null) return [];
@@ -74,7 +64,6 @@ function InlineCodeAction({
 
   return (
     <div className="flex flex-col h-full bg-[#0d0d1a]">
-      {/* Action bar */}
       <div className="flex items-center justify-between px-4 py-2 border-b border-gray-700/30">
         <div className="flex items-center gap-3 text-xs font-mono">
           {oldCode === null ? (
@@ -90,11 +79,8 @@ function InlineCodeAction({
             </>
           )}
         </div>
-
         <div className="flex items-center gap-2">
           {saveError && <span className="text-red-400 text-xs">{saveError}</span>}
-
-          {/* ─── YENİ: Backend zaten yazdıysa "Uygulandı" rozeti göster ─── */}
           {alreadyWritten ? (
             <span className="px-3 py-1 bg-green-900/30 border border-green-500/30 text-green-400 text-xs rounded-md font-semibold">
               ✓ Agent Uyguladı
@@ -102,7 +88,6 @@ function InlineCodeAction({
           ) : saved ? (
             <span className="text-green-400 text-xs font-semibold">✓ Kaydedildi</span>
           ) : (
-            /* Normal "Uygula" butonu — sadece backend yazmadıysa göster */
             <button
               onClick={handleApply}
               disabled={saving || oldCode === null}
@@ -116,7 +101,6 @@ function InlineCodeAction({
         </div>
       </div>
 
-      {/* Changed lines only */}
       {oldCode !== null && (added > 0 || removed > 0) && (
         <div className="flex-1 overflow-y-auto">
           {diffLinesList.map((line, i) => {
@@ -145,17 +129,52 @@ function InlineCodeAction({
 
 interface ChatInterfaceProps {
   selectedFile?: any | null;
+  voiceInput?: string | null;
+  onVoiceInputConsumed?: () => void;
 }
 
-export default function ChatInterface({ selectedFile }: ChatInterfaceProps = {}) {
+export default function ChatInterface({ selectedFile, voiceInput, onVoiceInputConsumed }: ChatInterfaceProps = {}) {
   const { messages, addMessage, updateLastMessage } = useChatStore();
-  const [input, setInput]       = useState('');
+  const [input, setInput]         = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const wsRef = useRef<WebSocket | null>(null);
+  const wsRef          = useRef<WebSocket | null>(null);
 
-  // ─── YENİ: Backend'in write_file ile yazdığı dosyaları tut ───────────────
   const [writtenFiles, setWrittenFiles] = useState<Set<string>>(new Set());
+  const fileContentCache = useRef<Map<string, string>>(new Map());
+  const [fileContents, setFileContents] = useState<Record<string, string>>({});
+
+  const fetchFileContent = async (filename: string) => {
+    if (fileContentCache.current.has(filename)) return;
+    fileContentCache.current.set(filename, 'loading');
+    try {
+      const res = await fetch(`${API_BASE}/read-file-content`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: filename }),
+      });
+      const data = res.ok ? await res.json() : { content: '' };
+      const content = data.content ?? '';
+      fileContentCache.current.set(filename, content);
+      setFileContents(prev => ({ ...prev, [filename]: content }));
+    } catch {
+      fileContentCache.current.set(filename, '');
+      setFileContents(prev => ({ ...prev, [filename]: '' }));
+    }
+  };
+
+  useEffect(() => {
+    if (!voiceInput) return;
+    setInput(voiceInput);
+    onVoiceInputConsumed?.();
+    // kısa delay sonrası otomatik olarak gönder
+    const t = setTimeout(() => {
+      const form = document.querySelector('form');
+      form?.dispatchEvent(new Event('submit', { bubbles:
+        true, cancelable: true }));
+    }, 100);
+    return () => clearTimeout(t);
+  }, [voiceInput]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -178,7 +197,7 @@ export default function ChatInterface({ selectedFile }: ChatInterfaceProps = {})
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
         wsRef.current.close();
       }
-    }, 30_000);
+    }, 120_000);
   };
 
   const handleCancel = () => {
@@ -229,7 +248,7 @@ export default function ChatInterface({ selectedFile }: ChatInterfaceProps = {})
       ws.onopen = () => {
         const payload = {
           message: userMessage,
-          model: 'qwen2.5-coder:7b',
+          model: 'qwen3:8b',
           fileName: currentFileName,
           fileContent: currentFileContent,
         };
@@ -238,27 +257,40 @@ export default function ChatInterface({ selectedFile }: ChatInterfaceProps = {})
         flushTimerRef.current = setInterval(flushBuffer, 50);
       };
 
-      // ─── YENİ: Mesaj tipine göre yönlendir ───────────────────────────────
       ws.onmessage = (event) => {
         const text: string = event.data;
+        const trimmed = text.trim();
 
-        // 1. Backend write_file yaptıktan sonra sinyal gönderir
-        if (text.startsWith('FILE_WRITTEN:')) {
-          const writtenPath = text.replace('FILE_WRITTEN:', '').trim();
+        if (trimmed.startsWith('FILE_WRITTEN:')) {
+          const writtenPath = trimmed.replace('FILE_WRITTEN:', '').trim();
           setWrittenFiles(prev => new Set(prev).add(writtenPath));
           resetTimeout();
           return;
         }
 
-        // 2. Tool log satırları → ayrı "tool" mesajı olarak ekle
-        if (text.startsWith('⚙️') || text.startsWith('📋')) {
-          flushBuffer(); // önce biriken asistan metnini kaydet
-          addMessage({ role: 'tool', content: text });
+        if (trimmed.startsWith('⚙️') || trimmed.startsWith('📋')) {
+          flushBuffer();
+          addMessage({ role: 'tool', content: trimmed });
           resetTimeout();
           return;
         }
 
-        // 3. Normal asistan metni → buffer'a ekle
+        if (bufferRef.current === '') {
+          const msgs = useChatStore.getState().messages;
+          if (msgs[msgs.length - 1]?.role !== 'assistant') {
+            addMessage({ role: 'assistant', content: '' });
+          }
+        }
+
+        if (trimmed === '__DONE__'){
+          flushBuffer();
+          if(flushTimerRef.current) clearInterval(flushTimerRef.current);
+          if(timeoutRef.current) clearTimeout(timeoutRef.current);
+          wsRef.current?.close();
+          setIsLoading(false);
+          return;
+        }
+
         bufferRef.current += text;
         resetTimeout();
       };
@@ -284,7 +316,6 @@ export default function ChatInterface({ selectedFile }: ChatInterfaceProps = {})
     }
   };
 
-  // --- KOPYALA BUTONU ---
   const CopyButton = ({ text }: { text: string }) => {
     const [isCopied, setIsCopied] = useState(false);
     const handleCopy = async () => {
@@ -311,27 +342,115 @@ export default function ChatInterface({ selectedFile }: ChatInterfaceProps = {})
     );
   };
 
+  // ─── Ortak kod bloğu renderer — hem assistant hem tool mesajlarında kullanılır ─────
+  const makeCodeRenderer = () => ({
+    code(props: any) {
+      const { children, className, ...rest } = props;
+      const match = /language-(\S+)/.exec(className || '');
+      const codeText = String(children).replace(/\n$/, '');
+
+      const fullLangString = match ? match[1] : '';
+      let language = fullLangString;
+      let filename = '';
+
+      if (fullLangString.includes(':')) {
+        const parts = fullLangString.split(':');
+        language = parts[0];
+        filename = parts.slice(1).join(':'); // yolda : olabilir
+      }
+
+      return match ? (
+        <div className="relative group my-2 rounded-lg overflow-hidden border border-gray-700/50 shadow-lg bg-[#151520]">
+          <div className="flex items-center justify-between px-4 py-2 bg-[#1a1a2e] border-b border-gray-700/30">
+            <div className="flex items-center gap-2 text-xs font-mono select-none">
+              <span className="text-purple-400 font-bold uppercase">{language}</span>
+              {filename ? (
+                <span className="text-gray-400 opacity-70">/ {filename}</span>
+              ) : (
+                <span className="text-gray-600 italic">/ (İsimsiz)</span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <CopyButton text={codeText} />
+            </div>
+          </div>
+
+          <div className="flex items-stretch">
+            <div className="flex-1 min-w-0">
+              {/* @ts-ignore */}
+              <SyntaxHighlighter
+                {...rest}
+                style={dracula}
+                language={language}
+                PreTag="div"
+                customStyle={{
+                  margin: 0,
+                  padding: '1rem',
+                  background: 'transparent',
+                  fontSize: '0.9rem',
+                  lineHeight: '1.5',
+                }}
+                codeTagProps={{ style: { fontFamily: 'JetBrains Mono, monospace' } }}
+              >
+                {codeText}
+              </SyntaxHighlighter>
+            </div>
+
+            {filename && (
+              <div className="w-[500px] xl:w-[600px] flex-shrink-0 border-l border-gray-700/40">
+                <InlineCodeAction
+                  newCode={codeText}
+                  filename={filename}
+                  alreadyWritten={writtenFiles.has(filename)}
+                  oldCode={fileContents[filename] ?? null}
+                />
+                {fileContents[filename] === undefined && (void fetchFileContent(filename)) && null}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <code className="bg-gray-700/50 px-1.5 py-0.5 rounded text-purple-300 font-mono text-sm border border-gray-600/30">
+          {children}
+        </code>
+      );
+    },
+  });
+
   return (
     <div
-      className="w-full bg-theme-panel/60 backdrop-blur-xl border border-purple-primary/15 rounded-2xl p-4 h-full flex flex-col"
+      className="w-full bg-theme-panel/60 backdrop-blur-xl border border-purple-primary/50 rounded-2xl p-4 h-full flex flex-col shadow-[0_0_20px_rgba(124,58,237,0.08)]"
       style={{ backdropFilter: 'blur(12px)' }}
     >
-      {/* Messages Container */}
       <div className="flex-1 overflow-y-auto mb-4 space-y-3 pr-2 scrollbar-thin scrollbar-thumb-purple-primary/20">
         {messages.map((message, index) => {
 
-          // ─── TOOL MESAJI ─────────────────────────────────────────────────
+          // ─── Tool mesajları ───────────────────────────────────────────────
           if (message.role === 'tool') {
+            const isLog = message.content.startsWith('⚙️');
             return (
-              <div key={index} className="flex items-center gap-2 px-3 py-1.5 mx-4 rounded-lg
-                                          bg-blue-900/20 border border-blue-500/20
-                                          text-blue-300 text-xs font-mono">
-                {message.content}
+              <div
+                key={index}
+                className={`mx-4 rounded-lg border text-xs font-mono
+                  ${isLog
+                    ? 'px-3 py-1.5 bg-blue-900/20 border-blue-500/20 text-blue-300'
+                    : 'bg-gray-900/40 border-gray-700/30 text-gray-300 overflow-hidden'
+                  }`}
+              >
+                {isLog ? (
+                  // ⚙️ satırı → düz metin
+                  message.content
+                ) : (
+                  // 📋 satırı → aynı kod bloğu renderer (diff paneli dahil)
+                  <ReactMarkdown components={makeCodeRenderer()}>
+                    {message.content}
+                  </ReactMarkdown>
+                )}
               </div>
             );
           }
 
-          // ─── KULLANICI & ASISTAN MESAJI ──────────────────────────────────
+          // ─── User / Assistant mesajları ───────────────────────────────────
           return (
             <div
               key={index}
@@ -339,7 +458,6 @@ export default function ChatInterface({ selectedFile }: ChatInterfaceProps = {})
                 message.role === 'user' ? 'flex-row-reverse' : 'flex-row'
               }`}
             >
-              {/* Avatar */}
               <div
                 className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
                   message.role === 'user'
@@ -350,92 +468,12 @@ export default function ChatInterface({ selectedFile }: ChatInterfaceProps = {})
                 {message.role === 'user' ? '👤' : '🤖'}
               </div>
 
-              {/* Mesaj Balonu */}
               <div className={`max-w-[95%] w-full px-4 py-3 rounded-2xl shadow-md overflow-hidden ${
                 message.role === 'user'
                   ? 'bg-purple-900/40 border border-purple-500/30 text-white rounded-tr-sm text-right'
                   : 'bg-theme-border/90 border border-gray-700/50 text-gray-200 rounded-tl-sm'
               }`}>
-                <ReactMarkdown
-                  components={{
-                    code(props) {
-                      const { children, className, node, ...rest } = props;
-                      const match = /language-(\S+)/.exec(className || '');
-                      const codeText = String(children).replace(/\n$/, '');
-
-                      const fullLangString = match ? match[1] : '';
-                      let language = fullLangString;
-                      let filename = '';
-
-                      if (fullLangString.includes(':')) {
-                        const parts = fullLangString.split(':');
-                        language = parts[0];
-                        filename = parts[1];
-                      }
-
-                      return match ? (
-                        <div className="relative group my-4 rounded-lg overflow-hidden border border-gray-700/50 shadow-lg bg-[#151520]">
-
-                          {/* Header */}
-                          <div className="flex items-center justify-between px-4 py-2 bg-[#1a1a2e] border-b border-gray-700/30">
-                            <div className="flex items-center gap-2 text-xs font-mono select-none">
-                              <span className="text-purple-400 font-bold uppercase">{language}</span>
-                              {filename ? (
-                                <span className="text-gray-400 opacity-70">/ {filename}</span>
-                              ) : (
-                                <span className="text-gray-600 italic">/ (İsimsiz)</span>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <CopyButton text={codeText} />
-                            </div>
-                          </div>
-
-                          {/* Kod + Diff yan yana */}
-                          <div className="flex items-stretch">
-                            {/* Sol: Kod */}
-                            <div className="flex-1 min-w-0">
-                              {/* @ts-ignore */}
-                              <SyntaxHighlighter
-                                {...rest}
-                                children={codeText}
-                                style={dracula}
-                                language={language}
-                                PreTag="div"
-                                customStyle={{
-                                  margin: 0,
-                                  padding: '1rem',
-                                  background: 'transparent',
-                                  fontSize: '0.9rem',
-                                  lineHeight: '1.5',
-                                }}
-                                codeTagProps={{
-                                  style: { fontFamily: 'JetBrains Mono, monospace' },
-                                }}
-                              />
-                            </div>
-
-                            {/* Sağ: Diff paneli (sadece dosya adı varsa) */}
-                            {filename && (
-                              <div className="w-[500px] xl:w-[600px] flex-shrink-0 border-l border-gray-700/40">
-                                {/* ─── YENİ: writtenFiles'a bak, alreadyWritten prop geç ─── */}
-                                <InlineCodeAction
-                                  newCode={codeText}
-                                  filename={filename}
-                                  alreadyWritten={writtenFiles.has(filename)}
-                                />
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      ) : (
-                        <code {...rest} className="bg-gray-700/50 px-1.5 py-0.5 rounded text-purple-300 font-mono text-sm border border-gray-600/30">
-                          {children}
-                        </code>
-                      );
-                    },
-                  }}
-                >
+                <ReactMarkdown components={makeCodeRenderer()}>
                   {message.content}
                 </ReactMarkdown>
               </div>
@@ -443,7 +481,6 @@ export default function ChatInterface({ selectedFile }: ChatInterfaceProps = {})
           );
         })}
 
-        {/* Yükleniyor */}
         {isLoading && (
           <div className="flex items-center gap-2 text-purple-400 text-sm ml-4 mt-2">
             <div className="w-2 h-2 bg-purple-500 rounded-full animate-bounce"></div>
@@ -462,7 +499,6 @@ export default function ChatInterface({ selectedFile }: ChatInterfaceProps = {})
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Seçili dosya pill */}
       {selectedFile && (
         <div className="flex items-center gap-2 px-3 py-1.5 mb-1 rounded-lg bg-purple-primary/8 border border-purple-primary/20 text-[11px] font-mono">
           <span className="text-purple-primary/70">📎 Bağlam:</span>
@@ -474,7 +510,6 @@ export default function ChatInterface({ selectedFile }: ChatInterfaceProps = {})
         </div>
       )}
 
-      {/* Input */}
       <form onSubmit={handleSubmit} className="pt-3 border-t border-purple-primary/20">
         <div className="flex gap-2">
           <input

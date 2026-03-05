@@ -11,8 +11,8 @@ export default {
         'dark-bg': 'var(--color-bg)',
         'dark-panel': 'var(--color-panel)',
         'dark-border': 'var(--color-border)',
-        'purple-primary': 'var(--color-accent-purple)',
-        'cyan-primary': 'var(--color-accent-cyan)',
+        'purple-primary': 'rgb(var(--color-accent-purple) / <alpha-value>)',
+        'cyan-primary': 'rgb(var(--color-accent-cyan) / <alpha-value>)',
         // New semantic tokens
         'theme-bg':      'var(--color-bg)',
         'theme-bg-alt':  'var(--color-bg-alt)',
@@ -27,7 +27,7 @@ export default {
         'theme-text-faint':   'var(--color-text-faint)',
       },
       backgroundImage: {
-        'gradient-purple-cyan': 'linear-gradient(135deg, var(--color-accent-purple), var(--color-accent-cyan))',
+        'gradient-purple-cyan': 'linear-gradient(135deg, rgb(var(--color-accent-purple)), rgb(var(--color-accent-cyan)))',
       }
     },
   },
