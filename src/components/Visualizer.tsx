@@ -53,7 +53,13 @@ export default function Visualizer({ onTranscribed }: VisualizerProps) {
     // ── KAYDI BAŞLAT ──────────────────────────────────────
     setErrorMsg('');
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({ 
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+        }
+      });
       streamRef.current = stream;
 
       // Ses analizi

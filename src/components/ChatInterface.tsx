@@ -7,7 +7,6 @@ import { diffLines } from 'diff';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
-// ─── Inline diff + apply panel ───────────────────────────────────────────────
 function InlineCodeAction({
   newCode,
   filename,
@@ -19,8 +18,8 @@ function InlineCodeAction({
   alreadyWritten: boolean;
   oldCode: string | null;
 }) {
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [saving, setSaving]     = useState(false);
+  const [saved, setSaved]       = useState(false);
   const [saveError, setSaveError] = useState('');
 
   const diffLinesList = useMemo(() => {
@@ -64,6 +63,7 @@ function InlineCodeAction({
 
   return (
     <div className="flex flex-col h-full bg-[#0d0d1a]">
+      {/* Header */}
       <div className="flex items-center justify-between px-4 py-2 border-b border-gray-700/30">
         <div className="flex items-center gap-3 text-xs font-mono">
           {oldCode === null ? (
@@ -101,7 +101,8 @@ function InlineCodeAction({
         </div>
       </div>
 
-      {oldCode !== null && (added > 0 || removed > 0) && (
+      {/* Diff — agent zaten yazdıysa gösterme */}
+      {oldCode !== null && (added > 0 || removed > 0) && !alreadyWritten && (
         <div className="flex-1 overflow-y-auto">
           {diffLinesList.map((line, i) => {
             if (line.type === 'unchanged') return null;
@@ -133,16 +134,20 @@ interface ChatInterfaceProps {
   onVoiceInputConsumed?: () => void;
 }
 
-export default function ChatInterface({ selectedFile, voiceInput, onVoiceInputConsumed }: ChatInterfaceProps = {}) {
+export default function ChatInterface({
+  selectedFile,
+  voiceInput,
+  onVoiceInputConsumed,
+}: ChatInterfaceProps = {}) {
   const { messages, addMessage, updateLastMessage } = useChatStore();
   const [input, setInput]         = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const wsRef          = useRef<WebSocket | null>(null);
 
-  const [writtenFiles, setWrittenFiles] = useState<Set<string>>(new Set());
+  const [writtenFiles, setWrittenFiles]   = useState<Set<string>>(new Set());
   const fileContentCache = useRef<Map<string, string>>(new Map());
-  const [fileContents, setFileContents] = useState<Record<string, string>>({});
+  const [fileContents, setFileContents]   = useState<Record<string, string>>({});
 
   const fetchFileContent = async (filename: string) => {
     if (fileContentCache.current.has(filename)) return;
@@ -153,7 +158,7 @@ export default function ChatInterface({ selectedFile, voiceInput, onVoiceInputCo
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path: filename }),
       });
-      const data = res.ok ? await res.json() : { content: '' };
+      const data    = res.ok ? await res.json() : { content: '' };
       const content = data.content ?? '';
       fileContentCache.current.set(filename, content);
       setFileContents(prev => ({ ...prev, [filename]: content }));
@@ -165,15 +170,8 @@ export default function ChatInterface({ selectedFile, voiceInput, onVoiceInputCo
 
   useEffect(() => {
     if (!voiceInput) return;
-    setInput(voiceInput);
     onVoiceInputConsumed?.();
-    // kısa delay sonrası otomatik olarak gönder
-    const t = setTimeout(() => {
-      const form = document.querySelector('form');
-      form?.dispatchEvent(new Event('submit', { bubbles:
-        true, cancelable: true }));
-    }, 100);
-    return () => clearTimeout(t);
+    sendMessage(voiceInput);
   }, [voiceInput]);
 
   useEffect(() => {
@@ -207,19 +205,21 @@ export default function ChatInterface({ selectedFile, voiceInput, onVoiceInputCo
     }
     flushBuffer();
     if (flushTimerRef.current) clearInterval(flushTimerRef.current);
-    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    if (timeoutRef.current)    clearTimeout(timeoutRef.current);
     setIsLoading(false);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim() || isLoading) return;
+    await sendMessage(input);
+  };
 
-    const userMessage = input;
+  const sendMessage = async (text: string) => {
+    if (!text.trim() || isLoading) return;
     setInput('');
     setIsLoading(true);
 
-    addMessage({ role: 'user', content: userMessage });
+    addMessage({ role: 'user',      content: text });
     addMessage({ role: 'assistant', content: '' });
 
     try {
@@ -242,24 +242,23 @@ export default function ChatInterface({ selectedFile, voiceInput, onVoiceInputCo
         }
       }
 
-      const ws = new WebSocket('ws://127.0.0.1:8000/ws');
+      const ws  = new WebSocket('ws://127.0.0.1:8000/ws');
       wsRef.current = ws;
 
       ws.onopen = () => {
-        const payload = {
-          message: userMessage,
-          model: 'qwen3:8b',
-          fileName: currentFileName,
+        ws.send(JSON.stringify({
+          message:     text,
+          model:       'qwen3:8b',
+          fileName:    currentFileName,
           fileContent: currentFileContent,
-        };
-        ws.send(JSON.stringify(payload));
+        }));
         resetTimeout();
         flushTimerRef.current = setInterval(flushBuffer, 50);
       };
 
       ws.onmessage = (event) => {
-        const text: string = event.data;
-        const trimmed = text.trim();
+        const msg: string = event.data;
+        const trimmed     = msg.trim();
 
         if (trimmed.startsWith('FILE_WRITTEN:')) {
           const writtenPath = trimmed.replace('FILE_WRITTEN:', '').trim();
@@ -275,6 +274,15 @@ export default function ChatInterface({ selectedFile, voiceInput, onVoiceInputCo
           return;
         }
 
+        if (trimmed === '__DONE__') {
+          flushBuffer();
+          if (flushTimerRef.current) clearInterval(flushTimerRef.current);
+          if (timeoutRef.current)    clearTimeout(timeoutRef.current);
+          wsRef.current?.close();
+          setIsLoading(false);
+          return;
+        }
+
         if (bufferRef.current === '') {
           const msgs = useChatStore.getState().messages;
           if (msgs[msgs.length - 1]?.role !== 'assistant') {
@@ -282,23 +290,14 @@ export default function ChatInterface({ selectedFile, voiceInput, onVoiceInputCo
           }
         }
 
-        if (trimmed === '__DONE__'){
-          flushBuffer();
-          if(flushTimerRef.current) clearInterval(flushTimerRef.current);
-          if(timeoutRef.current) clearTimeout(timeoutRef.current);
-          wsRef.current?.close();
-          setIsLoading(false);
-          return;
-        }
-
-        bufferRef.current += text;
+        bufferRef.current += msg;
         resetTimeout();
       };
 
       ws.onclose = () => {
         flushBuffer();
         if (flushTimerRef.current) clearInterval(flushTimerRef.current);
-        if (timeoutRef.current) clearTimeout(timeoutRef.current);
+        if (timeoutRef.current)    clearTimeout(timeoutRef.current);
         setIsLoading(false);
       };
 
@@ -306,10 +305,11 @@ export default function ChatInterface({ selectedFile, voiceInput, onVoiceInputCo
         console.error('WebSocket Hatası:', error);
         flushBuffer();
         if (flushTimerRef.current) clearInterval(flushTimerRef.current);
-        if (timeoutRef.current) clearTimeout(timeoutRef.current);
+        if (timeoutRef.current)    clearTimeout(timeoutRef.current);
         updateLastMessage('\n\nBağlantı hatası oluştu. Backend açık mı?');
         setIsLoading(false);
       };
+
     } catch (error) {
       console.error('Hata:', error);
       setIsLoading(false);
@@ -342,25 +342,26 @@ export default function ChatInterface({ selectedFile, voiceInput, onVoiceInputCo
     );
   };
 
-  // ─── Ortak kod bloğu renderer — hem assistant hem tool mesajlarında kullanılır ─────
   const makeCodeRenderer = () => ({
     code(props: any) {
       const { children, className, ...rest } = props;
-      const match = /language-(\S+)/.exec(className || '');
-      const codeText = String(children).replace(/\n$/, '');
-
+      const match          = /language-(\S+)/.exec(className || '');
+      const codeText       = String(children).replace(/\n$/, '');
       const fullLangString = match ? match[1] : '';
-      let language = fullLangString;
-      let filename = '';
+      let language         = fullLangString;
+      let filename         = '';
 
       if (fullLangString.includes(':')) {
         const parts = fullLangString.split(':');
-        language = parts[0];
-        filename = parts.slice(1).join(':'); // yolda : olabilir
+        language    = parts[0];
+        filename    = parts.slice(1).join(':');
       }
+
+      const isWritten = writtenFiles.has(filename);
 
       return match ? (
         <div className="relative group my-2 rounded-lg overflow-hidden border border-gray-700/50 shadow-lg bg-[#151520]">
+          {/* Kod bloğu header */}
           <div className="flex items-center justify-between px-4 py-2 bg-[#1a1a2e] border-b border-gray-700/30">
             <div className="flex items-center gap-2 text-xs font-mono select-none">
               <span className="text-purple-400 font-bold uppercase">{language}</span>
@@ -370,12 +371,11 @@ export default function ChatInterface({ selectedFile, voiceInput, onVoiceInputCo
                 <span className="text-gray-600 italic">/ (İsimsiz)</span>
               )}
             </div>
-            <div className="flex items-center gap-2">
-              <CopyButton text={codeText} />
-            </div>
+            <CopyButton text={codeText} />
           </div>
 
           <div className="flex items-stretch">
+            {/* Syntax highlighted kod */}
             <div className="flex-1 min-w-0">
               {/* @ts-ignore */}
               <SyntaxHighlighter
@@ -396,12 +396,13 @@ export default function ChatInterface({ selectedFile, voiceInput, onVoiceInputCo
               </SyntaxHighlighter>
             </div>
 
+            {/* Diff paneli — sadece filename varsa */}
             {filename && (
               <div className="w-[500px] xl:w-[600px] flex-shrink-0 border-l border-gray-700/40">
                 <InlineCodeAction
                   newCode={codeText}
                   filename={filename}
-                  alreadyWritten={writtenFiles.has(filename)}
+                  alreadyWritten={isWritten}
                   oldCode={fileContents[filename] ?? null}
                 />
                 {fileContents[filename] === undefined && (void fetchFileContent(filename)) && null}
@@ -431,17 +432,15 @@ export default function ChatInterface({ selectedFile, voiceInput, onVoiceInputCo
             return (
               <div
                 key={index}
-                className={`mx-4 rounded-lg border text-xs font-mono
-                  ${isLog
+                className={`mx-4 rounded-lg border text-xs font-mono ${
+                  isLog
                     ? 'px-3 py-1.5 bg-blue-900/20 border-blue-500/20 text-blue-300'
                     : 'bg-gray-900/40 border-gray-700/30 text-gray-300 overflow-hidden'
-                  }`}
+                }`}
               >
                 {isLog ? (
-                  // ⚙️ satırı → düz metin
                   message.content
                 ) : (
-                  // 📋 satırı → aynı kod bloğu renderer (diff paneli dahil)
                   <ReactMarkdown components={makeCodeRenderer()}>
                     {message.content}
                   </ReactMarkdown>
@@ -512,13 +511,23 @@ export default function ChatInterface({ selectedFile, voiceInput, onVoiceInputCo
 
       <form onSubmit={handleSubmit} className="pt-3 border-t border-purple-primary/20">
         <div className="flex gap-2">
-          <input
-            type="text"
+          <textarea
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => {
+              setInput(e.target.value);
+              e.target.style.height = 'auto';
+              e.target.style.height = e.target.scrollHeight + 'px';
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleSubmit(e as any);
+              }
+            }}
             disabled={isLoading}
             placeholder="Type your message here..."
-            className="flex-1 bg-theme-bg border border-purple-primary/40 rounded-xl px-4 py-3 text-theme-text placeholder-theme-text-faint focus:outline-none focus:ring-2 focus:ring-purple-primary/50"
+            rows={1}
+            className="flex-1 bg-theme-bg border border-purple-primary/40 rounded-xl px-4 py-3 text-theme-text placeholder-theme-text-faint focus:outline-none focus:ring-2 focus:ring-purple-primary/50 resize-none overflow-hidden"
           />
           <button
             type="submit"
