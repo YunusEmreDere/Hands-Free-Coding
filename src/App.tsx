@@ -1,8 +1,6 @@
 import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import LoginPage from './pages/LoginPage';
-import Dashboard from './pages/Dashboard';
-import ProjectExplorer from './pages/ProjectExplorer';
 import Settings from './pages/Settings';
 import UnifiedIDE from './pages/UnifiedIDE';
 import useSettingsStore from './store/settingsStore';
@@ -25,8 +23,6 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<LoginPage />} />
-        <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/explorer" element={<ProjectExplorer />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/ide" element={<UnifiedIDE />} />
       </Routes>

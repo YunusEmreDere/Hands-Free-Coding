@@ -16,6 +16,11 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
     clearSession
   } = useChatStore();
 
+  const handleLogout = () => {
+    clearSession()
+    navigate("/");
+  };
+
   return (
     <div
       className={`fixed left-0 top-0 h-screen bg-gradient-to-b from-theme-panel to-theme-bg border-r border-purple-primary/50 flex flex-col transition-all duration-300 z-20 ${
@@ -82,7 +87,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
               ⚙️
             </button>
             <button
-              onClick={clearSession}
+              onClick={handleLogout}
               className="w-10 h-10 flex items-center justify-center rounded-lg bg-red-500/15 border border-red-500/50 text-red-400 hover:bg-red-500/30 transition-all"
               title="Çıkış Yap"
             >
@@ -149,7 +154,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
             </button>
 
             <button
-              onClick={clearSession}
+              onClick={handleLogout}
               className="w-full px-4 py-2 bg-red-500/15 border border-red-500/50 text-red-400 rounded-lg hover:bg-red-500/30 hover:border-red-500 hover:text-white transition-all text-sm font-semibold"
             >
               🚪 Çıkış Yap

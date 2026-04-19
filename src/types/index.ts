@@ -7,6 +7,7 @@ export interface Chat {
   id: number;
   title: string;
   messages: Message[];
+  rootPath?: string;
 }
 
 export interface ChatStore {
@@ -20,4 +21,6 @@ export interface ChatStore {
   createNewChat: () => void;
   switchChat: (chatId: number) => void;
   clearSession: () => void;
+  loadMessagesFromDb: (sessionId: string) => Promise<void>;
+  setCurrentChatPath: (path: string) => void;
 }

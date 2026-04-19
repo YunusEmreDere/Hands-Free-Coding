@@ -242,7 +242,9 @@ export default function ChatInterface({
         }
       }
 
-      const ws  = new WebSocket('ws://127.0.0.1:8000/ws');
+      const token = localStorage.getItem("token")
+      const sessionId = localStorage.getItem("session_id")
+      const ws  = new WebSocket(`ws://localhost:8000/ws?token=${token}&session_id=${sessionId}`);
       wsRef.current = ws;
 
       ws.onopen = () => {

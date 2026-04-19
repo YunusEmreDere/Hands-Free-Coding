@@ -1,7 +1,10 @@
 import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
 import { ChatStore, Message, Chat } from '../types'; // Types dosyanın doğru yerde olduğundan emin ol
 
-const useChatStore = create<ChatStore>((set, get) => ({
+const useChatStore = create<ChatStore>()(
+persist(
+  (set, get) => ({
   // Başlangıç Durumu
   messages: [],
   chatHistory: [],
@@ -88,6 +91,14 @@ const useChatStore = create<ChatStore>((set, get) => ({
     });
   },
 
+  loadMessagesFromDb: async (sessionId: string) => {
+    const res = await fetch(`http://localhost:8000/messages/${sessionId}`, {
+      headers: {Authorization: `Bearer ${localStorage.getItem("token")}`}
+    });
+    const data = await res.json();
+    set({messages: data.messages});
+  },
+
   // 4. Sohbetler Arası Geçiş
   switchChat: (chatId: number) => {
     const { chatHistory } = get();
@@ -101,14 +112,33 @@ const useChatStore = create<ChatStore>((set, get) => ({
     }
   },
 
+  setCurrentChatPath: (path: string) => {
+  set((state) => {
+    if (state.currentChatId === null) return {};
+    return {
+      chatHistory: state.chatHistory.map(chat =>
+        chat.id === state.currentChatId
+          ? { ...chat, rootPath: path }
+          : chat
+      )
+    };
+  });
+},
+
   // 5. Oturumu Temizle (Opsiyonel: Ayarlar sayfası için)
   clearSession: () => {
-    set({
-      messages: [],
-      chatHistory: [],
-      currentChatId: null
-    });
+    localStorage.removeItem("token");
+    localStorage.removeItem("session_id");
+    localStorage.removeItem("username");
+
+    set({messages: [], chatHistory: [], currentChatId: null});
   }
-}));
+
+}),
+{
+  name: 'voicecode-chat-storage',
+}
+)
+);
 
 export default useChatStore;

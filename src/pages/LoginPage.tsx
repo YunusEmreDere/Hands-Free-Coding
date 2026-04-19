@@ -12,20 +12,58 @@ export default function LoginPage() {
 
   // Register form state
   const [regUsername, setRegUsername] = useState('');
-  const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoginSuccess(true);
-    setTimeout(() => {
-      navigate('/dashboard');
-    }, 500);
+    try{
+      const res = await fetch("http://localhost:8000/login", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({username: loginId, password: loginPassword}),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        alert(err.detail);
+        return;
+      }
+
+      const data = await res.json();
+      localStorage.setItem("token", data.token);
+      localStorage.setItem("session_id", String(data.session_id));
+      localStorage.setItem("username", data.username);
+
+      setLoginSuccess(true);
+      setTimeout(() => navigate('/ide'), 500);
+    }catch (err) {
+      alert("Sunucuya bağlanılamadı.")
+    }
   };
 
-  const handleRegister = (e: React.FormEvent) => {
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    setActiveTab('login');
+    try{
+      const res = await fetch("http://localhost:8000/register", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ username: regUsername, password: regPassword}),
+      });
+
+      if (!res.ok){
+        const err = await res.json();
+        alert(err.detail);
+        return;
+      }
+
+      const data = await res.json();
+      localStorage.setItem("token", data.token);
+      localStorage.setItem("session_id", String(data.session_id));
+      localStorage.setItem("username", data.username);
+
+      navigate('/ide');
+    }catch (err){
+      alert("Sunucuya bağlanılamadı.");
+    }
   };
 
   return (
@@ -170,15 +208,6 @@ export default function LoginPage() {
                       type="text"
                       value={regUsername}
                       onChange={(e) => setRegUsername(e.target.value)}
-                      className="w-full bg-theme-bg-alt border border-theme-border-alt rounded-lg px-4 py-3 text-white placeholder-gray-600 focus:outline-none focus:border-purple-primary/60 transition-colors"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm text-gray-400 mb-1.5">E-Posta Adresi</label>
-                    <input
-                      type="email"
-                      value={regEmail}
-                      onChange={(e) => setRegEmail(e.target.value)}
                       className="w-full bg-theme-bg-alt border border-theme-border-alt rounded-lg px-4 py-3 text-white placeholder-gray-600 focus:outline-none focus:border-purple-primary/60 transition-colors"
                     />
                   </div>
