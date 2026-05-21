@@ -74,10 +74,4 @@ npm run lint
 npx tsc --noEmit
 ```
 
-## 📝 Notlar
-
-- Chat mesajları browser session'ında saklanır (localStorage yok, refresh'te silinir)
-- AI yanıtları şu an simüle edilmiş (gerçek API entegrasyonu için `ChatInterface.tsx` güncellenebilir)
-- Tailwind CSS kullanıldı, custom CSS minimal
----
 
