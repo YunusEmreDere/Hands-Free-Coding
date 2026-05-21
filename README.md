@@ -5,11 +5,11 @@ Modern, glassmorphism tasarımlı AI chat arayüzü. Streamlit'ten React'a geçi
 ## 🚀 Teknolojiler
 
 - **React 18** + **TypeScript**
-- **Vite** (super fast build tool)
-- **Tailwind CSS** (utility-first styling)
-- **Zustand** (lightweight state management)
-- **Lucide React** (Modern, minimalist erişilebilirlik iconları)
-- **React Markdown** (Yapay zeka çıktılarının zengin metin olarak render edilmesi)
+- **Vite** 
+- **Tailwind CSS** 
+- **Zustand** 
+- **Lucide React** 
+- **React Markdown** 
 
 ## 📦 Kurulum
 
