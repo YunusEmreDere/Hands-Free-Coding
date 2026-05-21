@@ -8,8 +8,12 @@ Modern, glassmorphism tasarımlı AI chat arayüzü. Streamlit'ten React'a geçi
 - **Vite** (super fast build tool)
 - **Tailwind CSS** (utility-first styling)
 - **Zustand** (lightweight state management)
+- **Lucide React** (Modern, minimalist erişilebilirlik iconları)
+- **React Markdown** (Yapay zeka çıktılarının zengin metin olarak render edilmesi)
 
 ## 📦 Kurulum
+
+Projenin çalışabilmesi için yerel sistemde Node.js (v18+) ve arka planda veri akışını sağlayan VoiceCode FastAPI Backend sunucusunun aktif olması gerekmektedir.
 
 ```bash
 # Dependencies'i yükle
@@ -47,13 +51,10 @@ src/
 
 ## ✨ Özellikler
 
-- ✅ **Glassmorphism UI** - Modern, blur efektli tasarım
-- ✅ **Chat Geçmişi** - Birden fazla chat oturumu yönetimi
-- ✅ **Ses Visualizer** - Animasyonlu ses barları
-- ✅ **Responsive** - Mobil uyumlu
-- ✅ **TypeScript** - Type-safe kod
-- ✅ **Zustand** - Lightweight state management
-- ✅ **Auto-scroll** - Yeni mesajlara otomatik kaydırma
+- **Otonom Ajan (ReAct) Canlı Akışı:** Arka planda koşan Qwen3:8b modelinin araç çağrılarını ve düşünce süreçlerini ekranda anlık olarak gösteren WebSocket entegrasyonu.
+- **Dinamik Çift Tema Desteği:** WCAG 2.1 standartlarına uygun, aydınlık ve karanlık mod geçişlerinde metin kontrastını otomatik optimize eden tasarım.
+- **Yerel Ses İşleme Entegrasyonu:** Mikrofondan alınan veriyi asenkron olarak FastAPI sunucusuna ileten ve transkripsiyon süreçlerini canlı olarak besleyen ses kayıt katmanı.
+- **Gelişmiş Markdown ve Kod Blokları:** Yapay zekanın ürettiği kodları sözdizmi vurgulaması ile temiz bir şekilde gösteren arayüz.
 
 ## 🎨 Renk Paleti
 
@@ -78,17 +79,5 @@ npx tsc --noEmit
 - Chat mesajları browser session'ında saklanır (localStorage yok, refresh'te silinir)
 - AI yanıtları şu an simüle edilmiş (gerçek API entegrasyonu için `ChatInterface.tsx` güncellenebilir)
 - Tailwind CSS kullanıldı, custom CSS minimal
-
-## 🚧 TODO
-
-- [ ] LocalStorage ile chat geçmişi kalıcılığı
-- [ ] Gerçek AI API entegrasyonu
-- [ ] Markdown rendering (AI yanıtları için)
-- [ ] Dark/Light mode toggle
-- [ ] Ses kaydı özelliği
-- [ ] Export chat history
-
 ---
 
-**Önceki versiyon**: Streamlit (Python) → `/pages/dashboard.py`
-**Yeni versiyon**: React + Vite + TypeScript 🎉
