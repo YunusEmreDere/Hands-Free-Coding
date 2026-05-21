@@ -471,8 +471,8 @@ export default function ChatInterface({
 
               <div className={`max-w-[95%] w-full px-4 py-3 rounded-2xl shadow-md overflow-hidden ${
                 message.role === 'user'
-                  ? 'bg-purple-900/40 border border-purple-500/30 text-white rounded-tr-sm text-right'
-                  : 'bg-theme-border/90 border border-gray-700/50 text-gray-200 rounded-tl-sm'
+                  ? 'bg-purple-900/40 border border-purple-500/30 text-theme-text rounded-tr-sm text-right'
+                  : 'bg-theme-border/90 border border-gray-700/50 text-theme-text rounded-tl-sm'
               }`}>
                 <ReactMarkdown components={makeCodeRenderer()}>
                   {message.content}
