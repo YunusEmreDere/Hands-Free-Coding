@@ -23,4 +23,5 @@ export interface ChatStore {
   clearSession: () => void;
   loadMessagesFromDb: (sessionId: string) => Promise<void>;
   setCurrentChatPath: (path: string) => void;
+  loadUserHistory: () => Promise<void>;
 }

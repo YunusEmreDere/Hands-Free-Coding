@@ -15,7 +15,20 @@ export default function UnifiedIDE() {
   const navigate = useNavigate();
 
   const [showChats, setShowChats] = useState(false);
-  const {chatHistory, currentChatId, createNewChat, switchChat, setCurrentChatPath } = useChatStore();
+  const {
+    chatHistory,
+    currentChatId,
+    createNewChat,
+    switchChat,
+    setCurrentChatPath,
+    clearSession,
+    loadMessagesFromDb,
+    loadUserHistory
+  } = useChatStore();
+
+  useEffect(() => {
+    loadUserHistory();
+  }, [loadUserHistory]);
 
   // ── Project state ─────────────────────────────────────────
   const [project, setProject]           = useState<FileEntry>(DEMO_PROJECT);
@@ -72,7 +85,12 @@ export default function UnifiedIDE() {
     const currentChat = chatHistory.find(c => c.id === currentChatId);
     const savedPath = currentChat?.rootPath || null;
 
-    if (!savedPath) return;
+    if (!savedPath) {
+      // Aktif chat'in bir path'i yoksa otomatik olarak demo veya varsayılana çek
+      setProject(DEMO_PROJECT);
+      setProjectName('Demo Project');
+      return;
+    }
 
     projectPathRef.current = savedPath;
     setProjectLoading(true);
@@ -89,7 +107,7 @@ export default function UnifiedIDE() {
       })
       .catch(console.error)
       .finally(() => setProjectLoading(false));
-  }, []);
+  }, [currentChatId, chatHistory]);
 
   const refreshProject = useCallback(async (silent = false) => {
     const path = projectPathRef.current;
@@ -139,11 +157,9 @@ export default function UnifiedIDE() {
       <header className="h-11 flex items-center gap-3 px-4 border-b border-theme-border flex-shrink-0 bg-theme-bg/95 backdrop-blur-sm">
         <button
           onClick={() => {
-            localStorage.removeItem("token");
-            localStorage.removeItem("session_id");
-            localStorage.removeItem("username");
-            localStorage.removeItem("project_path");  
-            localStorage.removeItem("project_name"); 
+            clearSession();
+            localStorage.removeItem("project_path");
+            localStorage.removeItem("project_name");
             navigate('/');
           }}
           className="w-20 h-7 bg-purple-primary rounded-md flex items-center justify-center text-[10px] font-black text-white flex-shrink-0 hover:bg-red-500/80 transition-colors"
@@ -227,9 +243,11 @@ export default function UnifiedIDE() {
               chatHistory.map((chat) => (
                 <button
                   key={chat.id}
-                  onClick={() => { 
+                  onClick={async() => { 
                     switchChat(chat.id);
                     setShowChats(false);
+
+                    await loadMessagesFromDb(chat.id.toString());
 
                     // O chat'in path'ini yükle
                     const targetPath = chat.rootPath || null;

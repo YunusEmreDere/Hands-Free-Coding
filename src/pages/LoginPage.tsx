@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import useChatStore from '../store/chatStore';
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -33,6 +34,28 @@ export default function LoginPage() {
       localStorage.setItem("session_id", String(data.session_id));
       localStorage.setItem("username", data.username);
 
+      useChatStore.setState({
+        currentChatId: Number(data.session_id),
+        messages: [
+          {
+            role: 'assistant',
+            content: `Merhaba ${data.username}! VoiceCode oturumu başarıyla başlatıldı. Bugün ne geliştirmek istersiniz?`
+          }
+        ],
+        chatHistory: [
+          {
+            id: Number(data.session_id),
+            title: `Sohbet #${data.session_id}`,
+            messages: [
+              {
+                role: 'assistant',
+                content: `Merhaba ${data.username}! VoiceCode oturumu başarıyla başlatıldı.`
+              }
+            ]
+          }
+        ]
+      });
+
       setLoginSuccess(true);
       setTimeout(() => navigate('/ide'), 500);
     }catch (err) {
@@ -59,6 +82,33 @@ export default function LoginPage() {
       localStorage.setItem("token", data.token);
       localStorage.setItem("session_id", String(data.session_id));
       localStorage.setItem("username", data.username);
+
+      await useChatStore.getState().loadUserHistory;
+
+      setLoginSuccess(true)
+      setTimeout(() => navigate('/ide'), 500);
+
+      useChatStore.setState({
+        currentChatId: Number(data.session_id),
+        messages: [
+          {
+            role: 'assistant',
+            content: `Hoş geldiniz ${data.username}! VoiceCode dünyasına ilk adımınızı attınız. Projeniz için hazır mısınız?`
+          }
+        ],
+        chatHistory: [
+          {
+            id: Number(data.session_id),
+            title: `Sohbet #${data.session_id}`,
+            messages: [
+              {
+                role: 'assistant',
+                content: `Hoş geldiniz ${data.username}! VoiceCode dünyasına ilk adımınızı attınız.`
+              }
+            ]
+          }
+        ]
+      });
 
       navigate('/ide');
     }catch (err){
